@@ -21,7 +21,8 @@ def start() -> None:
         os.environ["PGSSLMODE"] = url.query["sslmode"]
     with TemporaryDirectory() as work:
         bootstrap(Path(work))
-    uvicorn.run(demo(), host="0.0.0.0" if os.getenv("RENDER") == "true" else "127.0.0.1",
+    hosted = os.getenv("RENDER") == "true" or bool(os.getenv("RAILWAY_SERVICE_ID"))
+    uvicorn.run(demo(), host="0.0.0.0" if hosted else "127.0.0.1",
                 port=int(os.getenv("PORT", "8000")), access_log=False,
                 server_header=False, log_level="warning")
 
