@@ -1,0 +1,97 @@
+name: fullstack500-demo
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: store_demo
+      POSTGRES_USER: store_demo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in local .env or environment}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - demo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U store_demo -d store_demo",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - demo_net
+
+  backend:
+    volumes:
+      - backup_data:/backups
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:-Store Simulator}
+      PROJECT_VERSION: ${PROJECT_VERSION:-M5}
+      ARCHITECTURE_VERSION: ${ARCHITECTURE_VERSION:-1.2.2}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      BACKEND_HOST: "0.0.0.0"
+      BACKEND_PORT: "8000"
+      DATABASE_URL: postgresql+psycopg://store_demo@db:5432/store_demo
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set a local password}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173}
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-18050}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; r = urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3); sys.exit(0 if r.status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - demo_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      VITE_APP_NAME: ${VITE_APP_NAME:-Store Simulator}
+      VITE_PROJECT_VERSION: ${VITE_PROJECT_VERSION:-M5}
+      VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://backend:8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-15173}:5173"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://127.0.0.1:5173/ || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - demo_net
+
+volumes:
+  demo_pgdata:
+  backup_data:
+
+networks:
+  demo_net:
+    driver: bridge

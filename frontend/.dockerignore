@@ -1,0 +1,22 @@
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies and build artifacts
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# VCS, IDE, OS and logs
+.git/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

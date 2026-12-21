@@ -1,0 +1,40 @@
+# FULLSTACK-500 — M1.3B Remediation Matrix (`M1-F01` — `M1-F16`)
+
+**Дата:** 2026-12-18  
+**Архитектура:** `v1.2.2 FROZEN` (`49c09385252f53032d8c56051617602db0d5d8ff`)  
+**Источник замечаний:** Независимый аудит M1 (`FULLSTACK-500-M1.2-REVIEW.zip`, вердикт `REJECT`, 16 замечаний)
+
+---
+
+## 1. Сводка статусов по 16 замечаниям
+
+| Статус | Количество | Идентификаторы |
+|---|---:|---|
+| `RESOLVED` | 12 | `M1-F01` (доменное ядро; БД-миграция вынесена в M2 по решению владельца), `M1-F02`, `M1-F03`, `M1-F04`, `M1-F05`, `M1-F06`, `M1-F07`, `M1-F08`, `M1-F09`, `M1-F10`, `M1-F12`, `M1-F13` |
+| `CONTRACT CLARIFIED` | 2 | `M1-F11`, `M1-F14` |
+| `DEFERRED WITH OWNER AUTHORITY` | 1 | `M1-F15` (35-дневный Balance Bot с PostgreSQL — M2; 30-дневный доменный сценарий расширен в M1.3B); также физическая миграция БД по `M1-F01` отложена до M2 по явному `OWNER GO` |
+| `INFORMATIONAL` | 1 | `M1-F16` (существующий реестр техдолга M0.2 сохранён без регрессий) |
+| **Всего** | **16** | `M1-F01` — `M1-F16` |
+
+---
+
+## 2. Построчная трассировка и доказательства «До / После»
+
+| ID | Severity | ADR | Фактический результат ДО исправления (baseline `694cb38`) | Фактический результат ПОСЛЕ исправления (M1.3B) | Регрессионные тесты | Статус |
+|---|---|---|---|---|---|---|
+| **M1-F01** | BLOCKER | `ADR-01`, `ADR-02`, `ADR-03` | `cogs_split=24.38+24.38=48.76 (expected 48.75), eq_inv_after_s1=False` (нарушены оба балансовых тождества и сохранение стоимости). | `cogs_split=24.38+24.37=48.75 (expected 48.75), rem_val_after_s1=24.37, eq_inv_after_s1=True`. 200/600 ед. и 100 циклов: дрейф `0.00`. | `test_mandatory_f01_mixed_25_and_2375_exact_conservation_and_equity`, `test_partial_depletion_partition_independence_and_rebase_with_spoilage`, `test_capacity_200_and_600_one_by_one_and_100_cycles_zero_drift`, `test_prop_partial_and_complete_partition_independence`, `test_prop_stateful_economic_sequence_exact_conservation_and_equity` | `RESOLVED` (домен); миграция БД `store_inventory` — `DEFERRED WITH OWNER AUTHORITY` (M2) |
+| **M1-F02** | HIGH | `ADR-04` | `ZeroDivisionError: 0.0 cannot be raised to a negative power` при `0.01 / 420.00`. | `price=0.01/420.00 -> mult=2.5000, ratio=0.0000, cutoff=False`. Все 12 SKU каталога при `0.01 ₽` работают без исключений. | `test_minimum_valid_prices_for_all_12_catalog_skus_f02` | `RESOLVED` |
+| **M1-F03** | HIGH | `ADR-04` | `756.01/420 -> ratio=1.8000, mult=0.5087, cutoff=False` (преждевременное округление ratio сломало порог `1.80`). | `756.01/420 -> ratio=1.8000, mult=0.0000, cutoff=True`. Точные сравнения проверены на `1.05`, `1.20`, `1.25`, `1.80` (`±0.01 ₽`). | `test_exact_price_thresholds_one_cent_precision_f03` | `RESOLVED` |
+| **M1-F04** | HIGH | `ADR-05` | Дубликат `product_id=1` принят молча; `demand_sold=32, basket_units=16` (потеря половины продаж). | `ValueError: Duplicate product_id detected: 1` в `evaluate_store_daily_demand`, `generate_customer_baskets` и `reset_adaptive_state`. | `test_duplicate_sku_rejection_in_demand_and_reset_f04`, `test_duplicate_sku_outcomes_rejected_in_basket_generator_f04` | `RESOLVED` |
+| **M1-F05** | MEDIUM | `ADR-05` | `demand=39, sold=21, lost=22, sum=43` (двойной учёт перетока, `sold + lost != demand`). | `primary_demand=47, sold=27, final_lost=20, sum=47` (`Primary demand == Actual sales + Final lost demand`, `spillover_out == spillover_in`). | `test_stockout_demand_conservation_and_honest_spillover_signals_f05_f07`, `test_prop_spillover_demand_conservation_and_baskets` | `RESOLVED` |
+| **M1-F06** | MEDIUM | `ADR-06` | `rep_before=50.00, rep_after=50.00` при цене `200.00 / 85.00` (штраф исчез из-за обнуления спроса отсечкой). | `rep_before=50.00, rep_after=48.00` (штраф `-2.00` применяется при выставленном overpriced SKU; при 0 выставленных SKU репутация не меняется). | `test_reputation_penalty_applied_after_complete_price_cutoff_f06` | `RESOLVED` |
+| **M1-F07** | MEDIUM | `ADR-06` | `DemandSignal(factor='spillover', multiplier=Decimal('1.2000'), reason_code='CATEGORY_STOCKOUT_SPILLOVER_IN')` (фиктивные `1.2000`). | `DemandSignal(factor='spillover', impact='POSITIVE', multiplier=Decimal('1.2273'), reason_code='CATEGORY_STOCKOUT_SPILLOVER_IN', added_units=5)` (и `multiplier=None` при `primary_demand=0`). | `test_stockout_demand_conservation_and_honest_spillover_signals_f05_f07`, `test_spillover_explanation_handles_zero_primary_demand_f07` | `RESOLVED` |
+| **M1-F08** | MEDIUM | `ADR-03` | `q2(1e12)=1000000000000.00`, `q4(1e10)=10000000000.0000` (превышение `NUMERIC(14,2)`/`(14,4)` без ошибки). | `InvalidFinancialInputError` при выходе за `±999999999999.99` (`q2`) и `±9999999999.9999` (`q4`), включая переполнение после округления. | `test_numeric_persistence_bounds_and_overflow_rejection_f08` | `RESOLVED` |
+| **M1-F09** | MEDIUM | `ADR-07` | Покрытие `app.domain` не измерялось стандартным `pytest-cov`, оценка аудитора была `< 95%`. | Подключён `pytest-cov==6.0.0`; стандартный прогон `--cov=app.domain --cov-branch --cov-fail-under=95` (без `DATABASE_URL`): **99.46% combined** (`99.69%` stmts, `98.75%` branches). | Все 83 unit+property теста (`docs/M1_3B_COVERAGE_REPORT.md`) | `RESOLVED` |
+| **M1-F10** | MEDIUM | `ADR-06` | Невыставленный SKU (`is_listed=False`, `200/85`) генерировал `CustomerReactionEvent(product_id=1, reaction='TOO_EXPENSIVE', unmet_units=0)`. | `cutoff=False, unlisted_reactions=()` — 0 корзин и 0 реакций для любых невыставленных SKU. | `test_unlisted_sku_never_triggers_price_cutoff_or_reactions_f10`, `test_too_expensive_and_unlisted_sku_reactions_f09_f10` | `RESOLVED` |
+| **M1-F11** | LOW | `ADR-06` | Кодировка `len:str(part)|` и эквивалентность `int`/`str` не были явно задокументированы в контракте. | Совместимость SHA-256 replay сохранена; контракт кодирования и фиксированные типы внутренних пространств имён задокументированы в `prng.py` и покрыты тестами. | `test_canonical_encoding_int_str_equivalence_and_special_chars_f11` | `CONTRACT CLARIFIED` |
+| **M1-F12** | LOW | `ADR-03` | При внешнем `localcontext(prec=6)` вызов `q2(Decimal('150000'))` падал с `decimal.InvalidOperation`. | `q2(150000)` под внешним `prec=6` возвращает `150000.00`; `finance_math` и `demand_engine` изолированы через `decimal_context(prec=28, ROUND_HALF_UP)`. | `test_independence_from_external_decimal_context_f12`, `test_demand_engine_independent_of_external_decimal_context_f12` | `RESOLVED` |
+| **M1-F13** | LOW | `ADR-06` | `active_stores_count=0, has_tier2_store=True` принималось без ошибки (`allowed=True`). | `ValueError: Contradictory network state: has_tier2_store cannot be True when active_stores_count == 0` (плюс проверка диапазона репутации `[0.00, 100.00]`). | `test_contradictory_aggregated_states_rejected_f13` | `RESOLVED` |
+| **M1-F14** | INFO | `ADR-06`, `ADR-07` | Отсутствовали независимые эталонные KAV-векторы для SHA-256 PRNG, шума и корзин. | Подтверждён обязательный KAV `2:42|3:day|1:1|` → `ddcbef406c213c735657484e5dc376e86b377db9b64233b42488dc4a642071f3`, плюс KAV для `derive_demand_noise` и `generate_customer_baskets`. | `test_known_answer_vectors_f14`, `test_basket_generator_reproducibility_and_reference_vector` | `CONTRACT CLARIFIED` |
+| **M1-F15** | INFO | `ADR-07` | 35-дневный Balance Bot требует сервисов и БД M2; 30-дневный тест не проверял смену скидок и частичное списание. | Расширен 30-дневный кросс-модульный доменный тест (апгрейд T1→T2, смена закупочной скидки 0%→5%, частичные списания, сброс адаптации, двойной replay, дрейф `0.00`). Полный 35-дневный Balance Bot с PostgreSQL — M2. | `test_cross_module_14_day_simulation_is_reproducible_and_invariant_safe`, `test_cross_module_30_day_simulation_with_upgrade_mixed_discounts_and_reset_replay` | `DEFERRED WITH OWNER AUTHORITY` (M2 Balance Bot); доменное расширение выполнено |
+| **M1-F16** | INFO | `ADR-07` | Отложенный техдолг M0.2 (`W-05`, `W-06`, `W-10`, `W-12`, `TD-SEC-01`). | Сохранён без регрессий; дополнен записью об отложенной до M2 миграции БД `store_inventory`. | `test_m0_app.py`, `test_m0_postgres.py` (все 6 PG-интеграционных тестов PASS) | `INFORMATIONAL` |

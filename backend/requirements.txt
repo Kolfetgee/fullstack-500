@@ -1,0 +1,12 @@
+fastapi==0.168.3
+starlette==1.11.2
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+SQLAlchemy==2.0.36
+psycopg[binary]==3.2.3
+alembic==1.14.0
+pytest==9.2.0
+pytest-cov==6.0.0
+hypothesis==6.123.1
+httpx==0.28.1
