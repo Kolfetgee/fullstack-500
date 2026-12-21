@@ -2,13 +2,15 @@
 
 Экономическая игра для браузера. Вы начинаете со 150 000 ₽ и шестью полками. Цель — вырастить сеть из трёх точек. В каждой партии можно проследить путь товара от накладной до чека и сверить результат с бухгалтерскими записями.
 
-**Демо** · [локальный запуск](#запуск-в-docker-compose) · [API](docs/API.md) · [история работы с AI](docs/ai-history/README.md) · [проверки](docs/VERIFICATION.md)
+**[Играть в браузере](https://fullstack-500-production.up.railway.app/)** · [Swagger](https://fullstack-500-production.up.railway.app/docs) · [Состояние сервера](https://fullstack-500-production.up.railway.app/health) · [локальный запуск](#запуск-в-docker-compose) · [API](docs/API.md) · [история работы с AI](docs/ai-history/README.md) · [проверки](docs/VERIFICATION.md)
 
 ![Первый день после закупки](docs/screenshots/desktop-1440x900.png)
 
 [Закупка](docs/screenshots/purchase.png) · [Склад](docs/screenshots/stock.png) · [Операции](docs/screenshots/journal.png) · [Финансы](docs/screenshots/analytics.png) · [Спрос](docs/screenshots/demand.png) · [Развитие](docs/screenshots/network.png) · [Магазин](docs/screenshots/big.png) · [Телефон](docs/screenshots/mobile-390x844.png)
 
-Снимки сделаны в Chrome на локальной сборке с отдельной PostgreSQL. Публичный адрес пока не подтверждён.
+Снимки сделаны в Chrome на [публичной версии](https://fullstack-500-production.up.railway.app/). [Покупатели](docs/screenshots/customers.png) · [Итоги дня](docs/screenshots/summary.png) · [Планшет](docs/screenshots/tablet-1024x768.png).
+
+Демо работает на бесплатных ресурсах Railway и Neon. После простоя первый запуск может занять время. Если лимит исчерпан, используйте локальный запуск. Снимки и протокол облачной проверки добавлены после тега v1.0.0. Код игры в теге и main одинаков.
 
 ## Как проверить адаптацию
 
